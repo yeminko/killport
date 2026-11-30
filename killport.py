@@ -1,11 +1,15 @@
+#!/usr/bin/env python3
+
 import socket
-from typing import Dict, Optional
+from typing import Iterable, List
 
 import psutil
 
+from models import PortInfo, ProcessInfo
 
-def get_port_processes() -> Dict[int, Dict[Optional[int], str]]:
-    ports: Dict[int, Dict[Optional[int], str]] = {}
+
+def get_port_processes() -> List[PortInfo]:
+    ports: List[PortInfo] = []
 
     for connection in psutil.net_connections(kind="inet"):
         if not connection.laddr:
@@ -26,28 +30,44 @@ def get_port_processes() -> Dict[int, Dict[Optional[int], str]]:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 name = "unknown"
 
-        ports.setdefault(port, {})[pid] = name
+        port_info = next((item for item in ports if item.port == port), None)
+        if port_info is None:
+            port_info = PortInfo(port=port)
+            ports.append(port_info)
+
+        process_info = next(
+            (item for item in port_info.processes if item.pid == pid), None
+        )
+        if process_info is None:
+            port_info.processes.append(ProcessInfo(pid=pid, name=name))
+        else:
+            process_info.name = name
 
     return ports
 
 
-def show_ports(ports: Dict[int, Dict[Optional[int], str]]) -> None:
+def show_ports(ports: List[PortInfo]) -> None:
     if not ports:
         print("No listening TCP or bound UDP ports found.")
         return
 
     print("PORT  PROGRAM                         PID")
     print("----  ------------------------------  ----")
-    for port in sorted(ports):
-        for pid, name in sorted(
-                ports[port].items(), key=lambda item: (-1 if item[0] is None else item[0])
+    for port_info in sorted(ports, key=lambda item: item.port):
+        for process_info in sorted(
+            port_info.processes,
+            key=lambda process: -1 if process.pid is None else process.pid
         ):
+            pid = process_info.pid
             pid_text = "-" if pid is None else str(pid)
-            print("{:<5} {:<30} {}".format(port, name, pid_text))
+            print("{:<5} {:<30} {}".format(
+                port_info.port, process_info.name, pid_text))
 
 
-def terminate_port_processes(processes: Dict[Optional[int], str]) -> None:
-    for pid, name in processes.items():
+def terminate_port_processes(processes: Iterable[ProcessInfo]) -> None:
+    for process_info in processes:
+        pid = process_info.pid
+        name = process_info.name
         if pid is None:
             print("Cannot terminate {}: its PID is unavailable.".format(name))
             continue
@@ -73,7 +93,7 @@ def main() -> None:
     try:
         ports = get_port_processes()
     except psutil.AccessDenied:
-        print("Permission denied while reading network connections.")
+        print("Permission denied. Try running with sudo.")
         return
 
     show_ports(ports)
@@ -90,11 +110,12 @@ def main() -> None:
         print("Please enter a valid port number.")
         return
 
-    if port not in ports:
+    port_info = next((item for item in ports if item.port == port), None)
+    if port_info is None:
         print("Port {} is not in the list.".format(port))
         return
 
-    terminate_port_processes(ports[port])
+    terminate_port_processes(port_info.processes)
 
 
 if __name__ == "__main__":
