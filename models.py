@@ -12,3 +12,4 @@ class PortInfo:
 class ProcessInfo:
     pid: Optional[int]
     name: str
+    protocol: str

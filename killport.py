@@ -20,6 +20,7 @@ def get_port_processes() -> List[PortInfo]:
         is_udp_socket = connection.type == socket.SOCK_DGRAM
         if port == 0 or not (is_tcp_listener or is_udp_socket):
             continue
+        protocol = "TCP" if is_tcp_listener else "UDP"
 
         pid = connection.pid
         if pid is None:
@@ -36,10 +37,17 @@ def get_port_processes() -> List[PortInfo]:
             ports.append(port_info)
 
         process_info = next(
-            (item for item in port_info.processes if item.pid == pid), None
+            (
+                item
+                for item in port_info.processes
+                if item.pid == pid and item.protocol == protocol
+            ),
+            None,
         )
         if process_info is None:
-            port_info.processes.append(ProcessInfo(pid=pid, name=name))
+            port_info.processes.append(
+                ProcessInfo(pid=pid, name=name, protocol=protocol)
+            )
         else:
             process_info.name = name
 
@@ -51,8 +59,8 @@ def show_ports(ports: List[PortInfo]) -> None:
         print("No listening TCP or bound UDP ports found.")
         return
 
-    print("PORT  PROGRAM                         PID")
-    print("----  ------------------------------  ----")
+    print("PORT  PROTOCOL  PROGRAM                         PID")
+    print("----  --------  ------------------------------  ----")
     for port_info in sorted(ports, key=lambda item: item.port):
         for process_info in sorted(
             port_info.processes,
@@ -60,8 +68,8 @@ def show_ports(ports: List[PortInfo]) -> None:
         ):
             pid = process_info.pid
             pid_text = "-" if pid is None else str(pid)
-            print("{:<5} {:<30} {}".format(
-                port_info.port, process_info.name, pid_text))
+            print("{:<5} {:<8}  {:<30} {}".format(
+                port_info.port, process_info.protocol, process_info.name, pid_text))
 
 
 def terminate_port_processes(processes: Iterable[ProcessInfo]) -> None:
