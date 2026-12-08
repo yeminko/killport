@@ -9,7 +9,7 @@ from models import PortInfo, ProcessInfo
 
 
 def get_port_processes() -> List[PortInfo]:
-    ports: List[PortInfo] = []
+    port_info_by_port: dict[int, PortInfo] = {}
 
     for connection in psutil.net_connections(kind="inet"):
         if not connection.laddr:
@@ -23,6 +23,7 @@ def get_port_processes() -> List[PortInfo]:
         protocol = "TCP" if is_tcp_listener else "UDP"
 
         pid = connection.pid
+
         if pid is None:
             name = "unknown (PID unavailable)"
         else:
@@ -31,19 +32,20 @@ def get_port_processes() -> List[PortInfo]:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 name = "unknown"
 
-        port_info = next((item for item in ports if item.port == port), None)
+        port_info = port_info_by_port.get(port)
         if port_info is None:
             port_info = PortInfo(port=port)
-            ports.append(port_info)
+            port_info_by_port[port] = port_info
 
         process_info = next(
             (
-                item
-                for item in port_info.processes
-                if item.pid == pid and item.protocol == protocol
+                process
+                for process in port_info.processes
+                if process.pid == pid and process.protocol == protocol
             ),
             None,
         )
+
         if process_info is None:
             port_info.processes.append(
                 ProcessInfo(pid=pid, name=name, protocol=protocol)
@@ -51,7 +53,7 @@ def get_port_processes() -> List[PortInfo]:
         else:
             process_info.name = name
 
-    return ports
+    return list(port_info_by_port.values())
 
 
 def show_ports(ports: List[PortInfo]) -> None:
